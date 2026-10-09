@@ -22,15 +22,6 @@ alert tcp $HOME_NET any -> $HOME_NET any (msg:"LAB Possible TCP SYN scan"; flags
 ```
 The TCP rule detects a burst of SYN packets from a source; it does **not prove** a port scan on its own. Legitimate connection bursts can also match. Confirm direction, threshold, and visibility in the current Suricata build. In IDS mode these rules **alert**, not block.
 
-## Repeatable validation
-Run tests only inside my authorized lab. Replace placeholders with current addresses and test from a host whose packets actually pass the monitored interface.
-
-```bash
-ping -c 4 <TARGET_IP>            # Linux ICMP test
-nmap -sS -p 1-1000 <DC_IP>     # SYN scan; requires suitable privileges
-```
-On Windows, `ping <TARGET_IP>` can be used instead. If the Nmap host lacks raw-socket privileges, the `-sS` test may not work; use a privileged shell or a Linux VM. Verify the target and route before running it.
-
 ### Evidence to collect when retesting
 - Confirm Suricata is running on the expected pfSense interface and the custom rules are enabled.
 - Note the test timestamp, scanner IP, destination IP and actual alert signature/SID.
