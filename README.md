@@ -6,7 +6,7 @@ I deployed pfSense as the gateway for my Proxmox lab, worked with LAN addressing
 My Windows Server provided Active Directory, DNS and DHCP. During DNS troubleshooting I adjusted the Windows DNS forwarder to support external resolution; pfSense routed the outbound traffic. Do not interpret this as pfSense and Windows Server both actively serving the same DHCP scope.
 
 ## Traffic flow
-Windows 11 -> Windows Server DNS -> external resolver (routed via pfSense). The internal lab subnet later used `10.20.20.0/24`; replace sample addresses with the actual current interface assignments when retesting. Internal traffic between two hosts on the same subnet may be switched locally and **not traverse pfSense**. Suricata on pfSense only sees packets that cross its monitored interface; verify capture visibility before assuming it detects all host-to-host traffic.
+Windows 11 -> Windows Server DNS -> external resolver (routed via pfSense). The internal lab subnet later used `assigned IP`; replace sample addresses with the actual current interface assignments when retesting. Internal traffic between two hosts on the same subnet may be switched locally and **not traverse pfSense**. Suricata on pfSense only sees packets that cross its monitored interface; verify capture visibility before assuming it detects all host-to-host traffic.
 
 ## Custom rules
 The following are **tuned candidate revisions** of my two lab signatures, not a claim that these exact rev:2 lines were historically installed. Confirm `$HOME_NET` includes the lab subnet and check Suricata syntax in the pfSense UI before enabling.
