@@ -48,7 +48,7 @@ I initially found the alert log empty and later confirmed alerts appeared after 
 6. Repeat the ICMP test first, then the SYN test, and capture an actual alert record.
 
 ## Firewall states and DNS troubleshooting
-I used pfSense States to inspect source/destination addresses and active connections. I also diagnosed external DNS resolution by reviewing Windows Server DNS forwarding and gateway behavior. I have **not** documented a verified LAN-to-DC allowlist with before/after firewall-state evidence, so that remains a future exercise rather than a completed result.
+I used pfSense States to inspect source/destination addresses and active connections. I also diagnosed external DNS resolution by reviewing Windows Server DNS forwarding and gateway behavior. 
 
 ## Next steps
 - Export and sanitize one real Suricata alert for each SID.
