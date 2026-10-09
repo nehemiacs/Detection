@@ -29,30 +29,27 @@ I configured Active Directory accounts/groups in the Windows Server lab and inve
 
 **Repeatable test:** On the lab domain controller, create a temporary test account or add it to a **nonprivileged lab group**. Check the matching Security event in Event Viewer, then check Wazuh. Record the actor, target account/group and event ID. Avoid claiming that Wazuh detected privilege escalation unless a specific tested rule alerted on the change.
 
-## 4. SSH brute-force detection and Active Response — candidate T1110
-This was the main end-to-end response exercise. I generated repeated failed SSH logins in the lab and tested Wazuh Active Response to temporarily block the source IP. I also investigated thresholds and block expiration.
+### 4 SSH Brute-Force Detection and Automated IP Blocking (MITRE ATT&CK T1110)
 
-**How to reproduce and document:**
-1. Confirm SSH failure logs are collected from the Linux system (`journalctl -u ssh --since "10 minutes ago"` on systems using the `ssh` service; service names vary).
-2. From an authorized lab client, make several **manual failed SSH login attempts** to a test account. Avoid public targets and real credentials.
-3. In Wazuh, identify the actual repeated-failure rule ID, severity, source IP and timestamp.
-4. On the Linux agent, check the Active Response log, typically `/var/ossec/logs/active-responses.log`.
-5. Check the firewall backend actually used (`nft list ruleset`, `iptables -S`, or another configured backend) for a temporary block; don't assume all backends expose the same rule.
-6. Wait for the configured timeout and verify that the block is removed.
+Configured a custom Wazuh detection rule to identify multiple failed SSH login attempts and trigger Active Response to automatically block the source IP.
 
-**Configuration evidence to export from the manager (sanitized):**
+**Implementation and Testing**
 
-```xml
-<!-- Illustrative structure ONLY. Replace values with the tested configuration. -->
-<active-response>
-  <command>firewall-drop</command>
-  <location>local</location>
-  <rules_id>REPLACE_WITH_ACTUAL_RULE_ID</rules_id>
-  <timeout>REPLACE_WITH_ACTUAL_SECONDS</timeout>
-</active-response>
-```
+1. Configured Wazuh to collect and monitor Linux SSH authentication logs.
+2. Created a custom detection rule to identify repeated failed SSH login attempts within a defined time window.
+3. Configured Wazuh Active Response to automatically block the source IP when the detection threshold was reached.
+4. Generated repeated failed SSH login attempts to test the custom rule.
+5. Reviewed Wazuh alerts to verify the detection rule was triggered and investigated the firewall-blocking behavior.
+6. Tested the temporary blocking configuration and reviewed how the timeout controls IP unblocking.
 
-Do not publish this as your actual XML until you copy and verify it from the running system. The response command must exist and be supported by the agent; confirm it before rerunning.
+**Results**
+
+- Created a custom rule to detect repeated SSH authentication failures.
+- Configured automated IP blocking using Wazuh Active Response.
+- Generated test authentication failures and reviewed the resulting Wazuh alerts.
+- Investigated detection thresholds, firewall blocking, and block expiration.
+
+
 
 | Test | Expected | Actual evidence | Status |
 |---|---|---|---|
