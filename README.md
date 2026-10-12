@@ -27,9 +27,3 @@ See `network-diagram.png` if included. My lab used the internal `10.20.20.0/24` 
 
 ## Approach
 For each test I document the log source, the action taken, the expected detection, the observed result when verified, and the next troubleshooting step when the evidence is missing. Queries and rules marked **retest** are working examples to verify against the current lab, not claimed historical findings.
-
-## Future work
-- Forward Suricata EVE JSON to Splunk or Wazuh and correlate network alerts with host events.
-- Validate a narrowly scoped firewall allowlist and compare states before/after.
-- Explore Suricata IPS mode safely after validating IDS-only rules.
-- Add a repeatable investigation with sanitized event snippets and a full timeline.
