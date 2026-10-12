@@ -17,8 +17,7 @@ index=soc_lab
 | table _time host source sourcetype EventCode EventID _raw
 | head 10
 ```
-
-**Validation:** Confirm the Sysmon source contains `Microsoft-Windows-Sysmon/Operational`; Windows Security logs should have a different source. Some configurations use `EventCode`, others `EventID` or XML-nested fields. Use actual values observed above before running the hunts. Replace `soc_lab` with `windowslogs` where applicable.
+**Log Validation:** Verified that Splunk was receiving Windows Security and Sysmon events through the Universal Forwarder. Confirmed the event sources, index names, and Event IDs before performing threat-hunting searches.
 
 ## 2. Authentication investigation — candidate ATT&CK T1110
 **Detect:** Do repeated failed logons to one account lead to a successful logon? This is a hunting hypothesis, not a confirmed brute-force incident.
