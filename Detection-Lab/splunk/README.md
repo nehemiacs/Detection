@@ -40,30 +40,27 @@ index=soc_lab EventCode IN (4624,4625) TargetUserName="<ACCOUNT_FROM_RESULT>"
 
 **Record after testing:** account, source, failure count, success (if any), logon type, and whether the behavior was a controlled test or suspicious. Do not assume a successful logon was caused by the preceding failures.
 
-## 3. Sysmon process and PowerShell hunt — candidate T1059.001
-Sysmon Event ID 1 can show process image, command line, parent and `ProcessGuid`. Source filtering matters because Event ID 1 means something else in other Windows channels.
 
-```spl
-index=soc_lab (source="*Sysmon/Operational*" OR sourcetype="*Sysmon/Operational*") (EventCode=1 OR EventID=1)
-| eval process=coalesce(Image,'EventData.Image'), command=coalesce(CommandLine,'EventData.CommandLine')
-| where match(lower(process), "(powershell|pwsh)\\.exe$")
-| where match(lower(command), "(-enc(odedcommand)?|frombase64string|downloadstring|invoke-webrequest|iex)")
-| table _time host User ParentImage process command ProcessGuid
+## 3. Sysmon PowerShell Hunt (ATT&CK T1059.001)
+
+Used Sysmon Event ID 1 to look for encoded PowerShell execution.
+
+**Hunt:**
+index=soc_lab source="*Sysmon/Operational*" EventCode=1 Image="*powershell.exe" CommandLine="*-enc*"
+| table _time host User Image CommandLine ParentImage
+
+**Investigation:** Reviewed the user, command line, and parent process for each hit. Unusual parents (Office apps, `cmd.exe`) or unexpected users would warrant escalation.
+
+**Validation:** Ran a harmless encoded PowerShell command in the lab and confirmed the matching event appeared in Splunk.
+
+### 4. Registry Persistence Hunt (Candidate ATT&CK T1547.001)- got check
+
+Sysmon Event ID 13 records registry value changes (if enabled in your Sysmon config). This hunt focuses on Run/RunOnce keys instead of every Microsoft registry path.
+
+**Hunt:**
+ index=soc_lab source="*Sysmon/Operational*" EventCode=13 TargetObject="*\\CurrentVersion\\Run*"
+| table _time host Image TargetObject Details
 | sort _time
-```
-
-**Interpretation:** Review the complete command, parent process and user. A matching string is not proof of malware. For an authorized rerun, launch ordinary PowerShell commands and confirm they appear in Event Viewer and Splunk; don't label normal commands malicious.
-
-## 4. Registry persistence hunt — candidate T1547.001
-Sysmon Event ID 13 tracks registry value changes, if enabled. Focus on Run/RunOnce locations rather than every Microsoft registry path:
-
-```spl
-index=soc_lab (source="*Sysmon/Operational*" OR sourcetype="*Sysmon/Operational*") (EventCode=13 OR EventID=13)
-| eval registry_path=coalesce(TargetObject,'EventData.TargetObject')
-| where match(lower(registry_path), "\\\\currentversion\\\\run(once)?(\\\\|$)")
-| table _time host Image registry_path Details ProcessGuid
-| sort _time
-```
 
 **Record after testing:** full key, process image, changed value, and whether the modification was expected. This is a **proposed focused hunt**, not a previously confirmed persistence finding.
 
