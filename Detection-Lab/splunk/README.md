@@ -21,14 +21,12 @@ index=soc_lab
 **Validation:** Confirm the Sysmon source contains `Microsoft-Windows-Sysmon/Operational`; Windows Security logs should have a different source. Some configurations use `EventCode`, others `EventID` or XML-nested fields. Use actual values observed above before running the hunts. Replace `soc_lab` with `windowslogs` where applicable.
 
 ## 2. Authentication investigation — candidate ATT&CK T1110
-**Question:** Do repeated failed logons to one account lead to a successful logon? This is a hunting hypothesis, not a confirmed brute-force incident.
+**Detect:** Do repeated failed logons to one account lead to a successful logon? This is a hunting hypothesis, not a confirmed brute-force incident.
 
 ```spl
-index=soc_lab (EventCode=4625 OR EventID=4625)
-| eval account=coalesce(TargetUserName, Account_Name, user)
-| eval source_ip=coalesce(IpAddress, Source_Network_Address, src_ip)
+index=soc_lab EventCode=4625
 | bin _time span=5m
-| stats count as failures by _time host account source_ip
+| stats count as failures by _time host TargetUserName IpAddress
 | where failures>=5
 | sort - failures
 ```
@@ -36,11 +34,8 @@ index=soc_lab (EventCode=4625 OR EventID=4625)
 **Pivot:** Once a real account/source/time window is identified, search both 4625 and 4624 around that time:
 
 ```spl
-index=soc_lab (EventCode IN (4624,4625) OR EventID IN (4624,4625))
-| eval account=coalesce(TargetUserName, Account_Name, user)
-| eval source_ip=coalesce(IpAddress, Source_Network_Address, src_ip)
-| search account="<ACCOUNT_FROM_RESULT>"
-| table _time host EventCode EventID account source_ip LogonType
+index=soc_lab EventCode IN (4624,4625) TargetUserName="<ACCOUNT_FROM_RESULT>"
+| table _time host EventCode TargetUserName IpAddress LogonType
 | sort _time
 ```
 
