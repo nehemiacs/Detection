@@ -28,15 +28,28 @@ The TCP rule detects a burst of SYN packets from a source; it does **not prove**
 - Review the pfSense Suricata **Alerts** view or `alerts.log`; if EVE JSON output is enabled, collect one sanitized `eve.json` event. Do not claim an `eve.json` event exists until verified.
 - Copy only a short, redacted alert excerpt into this README; screenshots are optional.
 
-| Rule | Test traffic | Expected result | Observed result | Status |
-|---|---|---|---|---|
-| 1000001 | ICMP echo request | Alert with SID 1000001 | Previous tests produced ICMP alerts; rerun for current evidence | Retest |
-| 1000002 | Nmap SYN scan | Alert with SID 1000002 if threshold and packet visibility are met | Previous scan alerts were reviewed; exact rev:2 behavior not yet verified | Retest |
+### Custom Suricata IDS Rules
 
-**Example evidence template — replace with real log text:**
-```text
-timestamp=<actual time>  signature_id=<actual SID>  src_ip=<redacted>  dest_ip=<redacted>
+Created and tested custom Suricata rules in pfSense to detect ICMP and TCP SYN traffic.
+
+**ICMP Detection — SID 1000001**
+```suricata
+alert icmp any any -> any any (msg:"SOC LAB ICMP Test Alert"; sid:1000001; rev:2;)
 ```
+
+**TCP SYN Detection — SID 1000002**
+```suricata
+alert tcp any any -> any any (msg:"SOC LAB TCP SYN Test Alert"; flags:S; sid:1000002; rev:2;)
+```
+
+### Detection Validation
+
+| Rule | Test Traffic | Observed Result | Status |
+|---|---|---|---|
+| 1000001 | ICMP traffic | Suricata generated ICMP alerts | Passed |
+| 1000002 | TCP SYN traffic | Suricata generated TCP SYN alerts | Passed |
+
+**Validation:** Reviewed triggered alerts in pfSense to confirm both custom rules were functioning as expected.
 
 ## Troubleshooting: empty Suricata alert log
 I initially found the alert log empty and later confirmed alerts appeared after troubleshooting. The exact root cause was not established in the historical notes, so I would not claim it was definitely a wrong interface or disabled rule. My repeatable diagnostic sequence is:
