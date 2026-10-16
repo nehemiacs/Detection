@@ -98,18 +98,6 @@ EventCode IN (1,3,13)
 **Validation:** Correlated Sysmon Event IDs 1 and 13 in Splunk, identifying 25 matching events associated with the selected process.
 
 **Result:** Successfully correlated process creation and registry modification events to reconstruct process activity. Network connection correlation (Event ID 3) remains unverified.
-## 5. Correlate one process across events
-First find an actual `ProcessGuid` from Sysmon Event ID 1. Then use the same GUID to pivot across process creation (1), network connections (3), and registry value changes (13), provided those event types are enabled and collected:
-
-```spl
-index=soc_lab (source="*Sysmon/Operational*" OR sourcetype="*Sysmon/Operational*")
-| eval guid=coalesce(ProcessGuid,'EventData.ProcessGuid')
-| where guid="<REAL_PROCESS_GUID>"
-| table _time host EventCode EventID Image ParentImage CommandLine DestinationIp DestinationPort TargetObject Details guid
-| sort _time
-```
-
-**Evidence:** Copy a few sanitized matching rows and explain the event sequence. If only Event ID 1 is present, document that limitation rather than implying network or registry activity occurred.
 
 ## 6. Uploaded DNS and network log investigation
 I practiced reading Zeek-style DNS records with source IP, destination DNS server, transport, query and record type. One sample showed a query for `dns.msftncsi.com` to `8.8.8.8` over UDP/53; that is not inherently suspicious. Other sample network data included UDP/137 traffic.
