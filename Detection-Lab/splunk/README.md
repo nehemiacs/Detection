@@ -41,29 +41,63 @@ index=soc_lab EventCode IN (4624,4625) TargetUserName="<ACCOUNT_FROM_RESULT>"
 **Record after testing:** account, source, failure count, success (if any), logon type, and whether the behavior was a controlled test or suspicious. Do not assume a successful logon was caused by the preceding failures.
 
 
-## 3. Sysmon PowerShell Hunt (ATT&CK T1059.001)
+## 3. Sysmon PowerShell Hunt (MITRE ATT&CK T1059.001)
 
-Used Sysmon Event ID 1 to look for encoded PowerShell execution.
+**Objective:** Detect encoded PowerShell commands that may indicate suspicious script execution.
 
-**Hunt:**
-index=soc_lab source="*Sysmon/Operational*" EventCode=1 Image="*powershell.exe" CommandLine="*-enc*"
-| table _time host User Image CommandLine ParentImage
+**Detection Query:**
+```spl
+index=windows_lab EventCode=1
+source="*Sysmon/Operational*"
+(Image="*powershell.exe" OR Image="*pwsh.exe")
+(CommandLine="*-enc*" OR CommandLine="*-EncodedCommand*")
+| table _time host User Image CommandLine ParentImage ProcessGuid
+| sort - _time
+```
 
-**Investigation:** Reviewed the user, command line, and parent process for each hit. Unusual parents (Office apps, `cmd.exe`) or unexpected users would warrant escalation.
+**Investigation:** Analyzed PowerShell execution using Sysmon Event ID 1, reviewing command-line arguments, user context, and parent processes.
 
-**Validation:** Ran a harmless encoded PowerShell command in the lab and confirmed the matching event appeared in Splunk.
+**Validation:** Executed a harmless encoded PowerShell command on Windows 11 and confirmed the matching event appeared in Splunk.
 
-### 4. Registry Persistence Hunt (Candidate ATT&CK T1547.001)- got check
+**Result:** Successfully detected the simulated encoded PowerShell execution and verified process creation logging.
 
-Sysmon Event ID 13 records registry value changes (if enabled in your Sysmon config). This hunt focuses on Run/RunOnce keys instead of every Microsoft registry path.
+### 4. Registry Persistence Hunt (MITRE ATT&CK T1547.001)
 
-**Hunt:**
- index=soc_lab source="*Sysmon/Operational*" EventCode=13 TargetObject="*\\CurrentVersion\\Run*"
-| table _time host Image TargetObject Details
+**Objective:** Detect modifications to Windows Run registry keys that may indicate persistence activity.
+
+**Detection Query:**
+```spl
+index=windows_lab EventCode=13
+source="*Sysmon/Operational*"
+TargetObject="*CurrentVersion*Run*"
+| table _time host Image TargetObject Details ProcessGuid
+| sort - _time
+```
+**Investigation:** Reviewed registry value modifications to identify processes creating or modifying Windows startup entries.
+
+**Validation:** Created a temporary `SOCLabTest` registry value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` and confirmed that Sysmon Event ID 13 was collected in Splunk.
+
+**Result:** Successfully detected the simulated registry modification and identified `powershell.exe` as the process responsible.
+
+### 5. Sysmon Process Correlation
+
+**Objective:** Correlate process creation and registry modifications using Sysmon ProcessGuid.
+
+**Correlation Query:**
+```spl
+index=windows_lab source="*Sysmon/Operational*"
+EventCode IN (1,3,13)
+| eval guid=coalesce(ProcessGuid,'EventData.ProcessGuid')
+| where guid="<PROCESS_GUID>"
+| table _time host EventCode Image CommandLine DestinationIp DestinationPort TargetObject Details guid
 | sort _time
+```
 
-**Record after testing:** full key, process image, changed value, and whether the modification was expected. This is a **proposed focused hunt**, not a previously confirmed persistence finding.
+**Investigation:** Used a shared ProcessGuid to investigate activity associated with `sihost.exe` on a Windows 11 endpoint.
 
+**Validation:** Correlated Sysmon Event IDs 1 and 13 in Splunk, identifying 25 matching events associated with the selected process.
+
+**Result:** Successfully correlated process creation and registry modification events to reconstruct process activity. Network connection correlation (Event ID 3) remains unverified.
 ## 5. Correlate one process across events
 First find an actual `ProcessGuid` from Sysmon Event ID 1. Then use the same GUID to pivot across process creation (1), network connections (3), and registry value changes (13), provided those event types are enabled and collected:
 
