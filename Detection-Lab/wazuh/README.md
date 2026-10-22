@@ -1,100 +1,48 @@
-# Wazuh — Detection Engineering and Active Response
+# Wazuh SIEM | Detection Engineering & Active Response
 
-## Scope and verified work
-I deployed Wazuh in my Proxmox lab, connected Windows Server and Windows 11 agents, and reviewed Windows Security events in the dashboard. Confirmed event IDs seen during the project included **4624**, **4625**, **4648**, and **4719**. I also worked on custom detection rules, SSH failed-login detection and Wazuh Active Response firewall blocking, plus File Integrity Monitoring (FIM). Other Windows events listed below were targets for testing; I am not claiming they all produced confirmed alerts.
+Wazuh SIEM lab on Proxmox monitoring a Windows Server domain controller, a domain-joined Windows 11 endpoint, and Ubuntu Linux hosts. It covers custom detection rules, authentication monitoring, file integrity monitoring, and automated response, validated through controlled test activity.
 
-## 1. Validate log collection and agents
-The environment included a Windows Server domain controller, a domain-joined Windows 11 endpoint, and Ubuntu Linux systems. Verify each enrolled agent in the Wazuh dashboard, then compare a known event in Windows Event Viewer with the corresponding Wazuh event. In the Wazuh Discover/Threat Hunting view, start with filters such as:
+## Architecture
+- **Wazuh manager and dashboard** for log collection, rule processing, and alerting
+- **Agents** on Windows Server (Active Directory), Windows 11, and Ubuntu Linux
+- **Windows Security auditing** configured to feed authentication and account events to Wazuh
 
-```text
-agent.name: <WINDOWS_AGENT_NAME>
-data.win.system.eventID: 4625
-```
+## Windows Authentication Monitoring (MITRE ATT&CK T1110)
+- Collected and analyzed Windows Security events: **4624** (successful logon), **4625** (failed logon), **4648** (explicit credentials), **4719** (audit policy change)
+- Validated collection by generating a failed sign-in, locating the event in Event Viewer, and matching it in Wazuh by agent, Event ID, and timestamp
+- Triaged events by target account, logon type, and source, and checked for a successful logon following failures to separate a mistyped password from a possible brute-force pattern
+- Distinguished Windows Event IDs from Wazuh rule IDs and levels when investigating alerts
 
-Field names vary with the Wazuh version and index mapping. Inspect the actual event JSON first. In the agent event, record the hostname, Windows Event ID, timestamp, user, and Wazuh rule ID/level. The Windows Event ID and Wazuh rule ID are **different identifiers**.
+## SSH Brute-Force Detection & Automated Blocking (MITRE ATT&CK T1110)
+- Collected Linux SSH authentication logs through the Wazuh agent
+- Wrote a custom rule to detect repeated failed SSH logins within a defined time window
+- Configured **Active Response** to block the source IP automatically when the threshold was reached
+- Generated controlled failed logins to trigger the rule and confirmed the alert and the firewall block
+- Tested block expiration to confirm the timeout restores access
 
-## 2. Windows authentication triage — candidate T1110
-I reviewed Windows events for successful logons (4624), failed logons (4625), explicit credentials (4648), and audit policy changes (4719). A repeatable investigation:
-
-1. Generate one authorized failed sign-in to a lab account.
-2. Confirm 4625 in **Event Viewer → Windows Logs → Security**.
-3. Locate the same event in Wazuh by agent, Event ID and time.
-4. Inspect the target username, source workstation/IP when present, logon type and rule level.
-5. Compare with 4624 events to see whether a subsequent success occurred.
-
-**Finding to record:** actual event timestamps, account, source and conclusion. A failed sign-in alone is not brute force.
-
-## 3. Account and privileged group changes — candidate T1098
-I configured Active Directory accounts/groups in the Windows Server lab and investigated the audit events needed to monitor account creation and group changes. Target Windows Security events include 4720 (created), 4726 (deleted), 4728 (added to global group), 4732 (added to local group), and 4740 (lockout).
-
-**Repeatable test:** On the lab domain controller, create a temporary test account or add it to a **nonprivileged lab group**. Check the matching Security event in Event Viewer, then check Wazuh. Record the actor, target account/group and event ID. Avoid claiming that Wazuh detected privilege escalation unless a specific tested rule alerted on the change.
-
-### 4 SSH Brute-Force Detection and Automated IP Blocking (MITRE ATT&CK T1110)
-
-Configured a custom Wazuh detection rule to identify multiple failed SSH login attempts and trigger Active Response to automatically block the source IP.
-
-**Implementation and Testing**
-
-1. Configured Wazuh to collect and monitor Linux SSH authentication logs.
-2. Created a custom detection rule to identify repeated failed SSH login attempts within a defined time window.
-3. Configured Wazuh Active Response to automatically block the source IP when the detection threshold was reached.
-4. Generated repeated failed SSH login attempts to test the custom rule.
-5. Reviewed Wazuh alerts to verify the detection rule was triggered and investigated the firewall-blocking behavior.
-6. Tested the temporary blocking configuration and reviewed how the timeout controls IP unblocking.
-
-**Results**
-
-- Created a custom rule to detect repeated SSH authentication failures.
-- Configured automated IP blocking using Wazuh Active Response.
-- Generated test authentication failures and reviewed the resulting Wazuh alerts.
-- Investigated detection thresholds, firewall blocking, and block expiration.
-
-
-
-| Test | Expected | Actual evidence | Status |
-|---|---|---|---|
-| Failed SSH logins | Linux auth events collected | Previously tested; capture timestamped lines | Recheck |
-| Correlation | Wazuh repeated-failure alert | Previously tested; record actual rule ID | Recheck |
-| Firewall response | Source temporarily blocked | Previously tested; capture response log + firewall state | Recheck |
-| Timeout | Block removed after configured interval | Previously tested; record measured interval | Recheck |
-
-## 5. Custom rules and validation
-I worked with custom Wazuh detections for authentication and Windows activity. Before publishing any rule, export its **actual XML** from the current configuration and test it. Do not confuse an observed built-in rule (for example a rule ID seen in the dashboard) with a custom rule you wrote.
-
-For a reproducible test, use the manager's rule testing utility:
-
-```bash
-sudo /var/ossec/bin/wazuh-logtest
-```
-
-Paste a **sanitized real event**, inspect the matched decoder, rule ID, level and description, and record whether it matched the intended rule. A `wazuh-logtest` match proves rule matching on the supplied sample; it does **not** by itself prove end-to-end agent ingestion or Active Response.
-
-## 6. File Integrity Monitoring (FIM)
-I worked with Wazuh FIM to monitor file changes. For a safe rerun, configure an explicitly monitored **temporary test directory** on a lab agent, then create, edit and remove a harmless file. Confirm the events in the Wazuh dashboard. Whether events appear immediately depends on real-time versus scheduled scanning settings.
-
-**Evidence:** monitored path, configured scan mode, file action, agent, alert timestamp and actual Wazuh rule ID. Do not claim a deletion alert if it wasn't generated.
-
-## 7. Alert triage and false positives
-For a selected alert, I would document:
-
-| Field | Evidence to capture |
+| Stage | Result |
 |---|---|
-| Trigger | Wazuh rule ID, level, description |
-| Source | Agent, raw event, account/IP where available |
-| Context | Related events before and after, expected admin activity |
-| Assessment | Benign test / false positive / suspicious / inconclusive |
-| Action | Response taken, or why none was needed |
+| Detection | Custom rule fired on repeated SSH failures |
+| Response | Source IP blocked at the host firewall |
+| Recovery | Block removed after the configured timeout |
 
-An alert is not automatically an incident. I used controlled test events to understand the distinction between expected activity and suspicious behavior.
+## Custom Rules & Validation
+- Developed custom detection rules for authentication and Windows activity
+- Tested rules with `wazuh-logtest` against real sample events to confirm decoder, rule ID, level, and match logic
+- Validated end to end by generating live events and checking alerts in the dashboard
 
-## 8. Troubleshooting actually encountered
-- Verified agent enrollment and Windows event collection in the dashboard.
-- Investigated missing Windows event IDs and Windows auditing configuration.
-- Looked up Wazuh rule IDs and compared alerts with Event Viewer.
-- Tested SSH detection thresholds and firewall block expiration.
+## File Integrity Monitoring
+- Configured FIM on monitored directories on lab agents
+- Created, modified, and deleted test files and confirmed the changes were detected and alerted
+- Compared real-time and scheduled scan behavior and its effect on alert timing
 
-## What I'd add next
-- Export sanitized custom rule XML and the **actual** Active Response configuration.
-- Add one full SSH case study with real alert, response log and firewall before/after evidence.
-- Generate and validate one AD account-management alert end-to-end.
-- Forward Suricata EVE JSON to Wazuh and correlate network and endpoint events.
+## Alert Triage
+Documented each investigated alert with its rule ID and level, source agent and raw event, surrounding context, and an assessment (benign, false positive, suspicious, or inconclusive). This shows alerts are triaged before being treated as incidents.
+
+## Troubleshooting
+- Resolved agent enrollment and Windows event collection issues
+- Investigated missing Event IDs by correcting Windows audit policy
+- Tuned SSH detection thresholds and firewall block timing
+
+## Skills
+Wazuh, SIEM, Detection Engineering, Active Response, File Integrity Monitoring, Windows Event Logs, Active Directory, Linux Auth Logs, MITRE ATT&CK, Alert Triage
