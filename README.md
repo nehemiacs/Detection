@@ -1,29 +1,32 @@
 # Detection Lab | Network Security, SIEM & Threat Hunting
 
-## Overview
-A Proxmox-based home lab for practicing network administration, endpoint log collection, security monitoring, and detection validation. I used pfSense and Suricata for network visibility, Splunk for Windows/Sysmon and imported log analysis, and Wazuh for host monitoring and automated SSH response.
+</a>
 
-The goal was to generate known activity, find the corresponding evidence, and understand the difference between normal administration and potentially suspicious events. This repository focuses on configuration, commands, and repeatable investigations rather than dashboard screenshots.
+I'm passionate about cybersecurity, threat detection, and incident response. I enjoy building hands-on security labs to strengthen my technical skills and gain practical experience in security operations.
 
-## Lab components
-| Component | Purpose |
+Objective
+
+My goal is to transition into a cybersecurity role, applying the skills I've gained from my experience in IT and hands-on labs.
+
+<a href="https://www.linkedin.com/in/clarke-senade/" target="_blank">
+  <img src="https://img.shields.io/badge/-LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn" />
+</a>
+
+## Projects
+
+| Project | What it demonstrates |
 |---|---|
-| Proxmox VE | Virtualization platform |
-| pfSense | LAN gateway, firewall states, routing and IDS host |
-| Suricata on pfSense | ET Open signatures and two custom lab rules |
-| Windows Server 2022 | Active Directory, DNS, DHCP, Windows audit events |
-| Windows 11 | Domain-joined workstation and test endpoint |
-| Ubuntu Server | Splunk Enterprise and Linux log collection/testing |
-| Splunk Universal Forwarder | Windows Security/Sysmon forwarding |
-| Wazuh | Endpoint security events, rules, FIM and SSH Active Response |
+| [pfSense Network Security Lab](link) | VLAN segmentation, firewall rules, Suricata IDS |
+| [SOC Detection Lab (Wazuh)](link) | Custom rules, FIM, Sysmon, Active Response |
+| [Splunk Threat Hunting Lab](link) | SPL correlation, malware investigation, ModSecurity WAF |
 
-## Architecture
-See `network-diagram.png` if included. My lab used the internal `10.20.20.0/24` subnet during later testing. IP addresses and interfaces may change when I rebuild the lab; current values should be checked in the VMs rather than assumed from the diagram.
 
-## Project walkthroughs
-- [pfSense + Suricata: routing, custom IDS rules and validation](pfsense-suricata/README.md)
-- [Splunk: Windows/Sysmon forwarding, uploaded logs and SPL investigations](splunk/README.md)
-- [Wazuh: monitoring, FIM and SSH Active Response](wazuh/README.md)
 
-## Approach
-For each test I document the log source, the action taken, the expected detection, the observed result when verified, and the next troubleshooting step when the evidence is missing. Queries and rules marked **retest** are working examples to verify against the current lab, not claimed historical findings.
+### Certifications
+
+<div>
+  <img src="https://img.shields.io/badge/-Security%2B-FF0000?&style=for-the-badge&logo=CompTIA&logoColor=white" />
+  <img src="https://img.shields.io/badge/-Google_Cybersecurity-4285F4?style=for-the-badge&logo=google&logoColor=white" />
+</div>
+
+
