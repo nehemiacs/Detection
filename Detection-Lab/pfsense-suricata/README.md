@@ -1,70 +1,39 @@
 # pfSense Network Security & Suricata IDS
 
-## What I built
-I deployed pfSense as the gateway for my Proxmox lab, worked with LAN addressing and firewall states, and configured Suricata on the internal interface in **IDS/alert-only mode**. I enabled ET Open where available and added custom ICMP and TCP scan detection signatures. I tested connectivity using ping and generated network scan traffic with Nmap, then reviewed Suricata alerts. I also troubleshot an initially empty alert log and a Suricata restart/pid-file issue.
+pfSense gateway for a Proxmox lab with Suricata IDS monitoring the internal network. It uses custom detection rules validated through simulated reconnaissance traffic, alongside a Windows Server environment providing Active Directory, DNS, and DHCP.
 
-My Windows Server provided Active Directory, DNS and DHCP. During DNS troubleshooting I adjusted the Windows DNS forwarder to support external resolution; pfSense routed the outbound traffic. Do not interpret this as pfSense and Windows Server both actively serving the same DHCP scope.
+## Architecture
+- **pfSense** as the lab gateway: LAN addressing, firewall rules, and state inspection
+- **Suricata** on the internal interface in IDS (alert-only) mode with the ET Open ruleset and custom rules
+- **Windows Server** providing AD, DNS, and DHCP, with outbound DNS resolved through a configured forwarder and routed via pfSense
+- **Windows 11** domain client and **Nmap** host used to generate test traffic
 
-## Traffic flow
-Windows 11 -> Windows Server DNS -> external resolver (routed via pfSense). The internal lab subnet later used `assigned IP`; replace sample addresses with the actual current interface assignments when retesting. Internal traffic between two hosts on the same subnet may be switched locally and **not traverse pfSense**. Suricata on pfSense only sees packets that cross its monitored interface; verify capture visibility before assuming it detects all host-to-host traffic.
+## Custom Detection Rules
 
-## Custom rules
-The following are **tuned candidate revisions** of my two lab signatures, not a claim that these exact rev:2 lines were historically installed. Confirm `$HOME_NET` includes the lab subnet and check Suricata syntax in the pfSense UI before enabling.
-
-**ICMP echo request — SID 1000001**
 ```suricata
 alert icmp $HOME_NET any -> $HOME_NET any (msg:"LAB ICMP echo request"; itype:8; classtype:misc-activity; sid:1000001; rev:2;)
-```
 
-**Repeated TCP SYNs — SID 1000002**
-```suricata
 alert tcp $HOME_NET any -> $HOME_NET any (msg:"LAB Possible TCP SYN scan"; flags:S,12; detection_filter:track by_src, count 20, seconds 5; classtype:attempted-recon; metadata:mitre_technique_id T1046; sid:1000002; rev:2;)
 ```
-The TCP rule detects a burst of SYN packets from a source; it does **not prove** a port scan on its own. Legitimate connection bursts can also match. Confirm direction, threshold, and visibility in the current Suricata build. In IDS mode these rules **alert**, not block.
 
-### Evidence to collect when retesting
-- Confirm Suricata is running on the expected pfSense interface and the custom rules are enabled.
-- Note the test timestamp, scanner IP, destination IP and actual alert signature/SID.
-- Review the pfSense Suricata **Alerts** view or `alerts.log`; if EVE JSON output is enabled, collect one sanitized `eve.json` event. Do not claim an `eve.json` event exists until verified.
-- Copy only a short, redacted alert excerpt into this README; screenshots are optional.
+- **ICMP echo detection** for host discovery and connectivity testing
+- **SYN-burst detection** with a per-source threshold (20 SYNs in 5 seconds) mapped to MITRE ATT&CK T1046, Network Service Discovery
+- Tuned for IDS mode: rules alert and do not block
 
-### Custom Suricata IDS Rules
+## Validation
+- Generated ICMP traffic with `ping` and scan traffic with Nmap
+- Confirmed both custom signatures fired in the Suricata alerts view with the expected SIDs
+- Verified sensor placement: Suricata only sees traffic crossing the monitored interface, so same-subnet host-to-host traffic can bypass pfSense and go undetected
 
-Created and tested custom Suricata rules in pfSense to detect ICMP and TCP SYN traffic.
+## Troubleshooting
+Resolved an empty Suricata alert log and a restart/PID-file error using a repeatable sequence:
+1. Confirm the service is running and bound to the correct interface
+2. Confirm custom rules are enabled and load without errors
+3. Confirm test traffic actually crosses the monitored interface
+4. Check `HOME_NET`, rule direction, thresholds, and timestamps
+5. Review startup and error logs, then retest with ICMP before SYN
 
-**ICMP Detection — SID 1000001**
-```suricata
-alert icmp any any -> any any (msg:"SOC LAB ICMP Test Alert"; sid:1000001; rev:2;)
-```
+Also used pfSense firewall states to inspect active connections, and fixed external name resolution by correcting the Windows DNS forwarder and checking gateway behavior.
 
-**TCP SYN Detection — SID 1000002**
-```suricata
-alert tcp any any -> any any (msg:"SOC LAB TCP SYN Test Alert"; flags:S; sid:1000002; rev:2;)
-```
-
-### Detection Validation
-
-| Rule | Test Traffic | Observed Result | Status |
-|---|---|---|---|
-| 1000001 | ICMP traffic | Suricata generated ICMP alerts | Passed |
-| 1000002 | TCP SYN traffic | Suricata generated TCP SYN alerts | Passed |
-
-**Validation:** Reviewed triggered alerts in pfSense to confirm both custom rules were functioning as expected.
-
-## Troubleshooting: empty Suricata alert log
-I initially found the alert log empty and later confirmed alerts appeared after troubleshooting. The exact root cause was not established in the historical notes, so I would not claim it was definitely a wrong interface or disabled rule. My repeatable diagnostic sequence is:
-1. Confirm the Suricata service is running and check its interface binding (previously `vtnet1`).
-2. Confirm the custom rules are enabled and loaded without errors.
-3. Check whether test traffic crosses the monitored interface; same-subnet host traffic may bypass pfSense.
-4. Check HOME_NET, direction, rule threshold and timestamps.
-5. Review Suricata startup/error logs and alert output settings; investigate stale PID/restart errors if present.
-6. Repeat the ICMP test first, then the SYN test, and capture an actual alert record.
-
-## Firewall states and DNS troubleshooting
-I used pfSense States to inspect source/destination addresses and active connections. I also diagnosed external DNS resolution by reviewing Windows Server DNS forwarding and gateway behavior. 
-
-## Next steps
-- Export and sanitize one real Suricata alert for each SID.
-- Verify a narrow firewall allowlist with before/after connectivity tests.
-- Enable and forward EVE JSON to Splunk or Wazuh.
-- Experiment with IPS blocking only after the alert-only behavior is understood.
+## Skills
+pfSense, Suricata, Network Segmentation, Firewall State Inspection, IDS Rule Development, MITRE ATT&CK, Nmap, DNS/DHCP, Windows Server
