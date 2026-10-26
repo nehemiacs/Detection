@@ -37,3 +37,47 @@ Also used pfSense firewall states to inspect active connections, and fixed exter
 
 ## Skills
 pfSense, Suricata, Network Segmentation, Firewall State Inspection, IDS Rule Development, MITRE ATT&CK, Nmap, DNS/DHCP, Windows Server
+
+
+## October 25, 2026 — Custom Rule Testing and Tuning
+
+Expanded the lab tests using a Raspberry Pi as an external test client and an Apache web server behind pfSense. The Raspberry Pi generated controlled Nmap traffic toward the lab server while pfSense packet capture, firewall states, and Suricata alerts were used to validate visibility and detections.
+
+### Test commands
+
+```bash
+sudo nmap -sS -Pn -p 23 10.20.20.103
+sudo nmap -sS -Pn -p 1-1000 10.20.20.103
+```
+
+The first command tests a SYN connection attempt to Telnet (TCP/23). The second probes TCP ports 1–1000 to simulate service discovery. Nmap reported port 23 as **closed** once the test firewall rule permitted a response, and port 80 as **open**. Earlier attempts showed **filtered**, illustrating how firewall policy affects scan results.
+
+### Recent custom signatures and results
+
+| Detection | SID | Test / observation | Validation |
+|---|---|---|---|
+| TCP SYN scan | 1000002 | SYN scan rule produced alerts, but also alerted on ordinary TCP/443 connections | **Detected; tuning needed** |
+| TCP NULL scan | Not confirmed in captured evidence | Created a custom NULL-scan signature; attempted packet tests did not produce a confirmed matching alert | **Not yet validated** |
+| Telnet connection attempt | 1000008 | Nmap SYN probe to TCP/23 from Raspberry Pi; Suricata alert showed source, destination, port 23, and signature | **Validated** |
+
+The Telnet signature observed in the lab used this structure:
+
+```suricata
+alert tcp any any -> $HOME_NET 23 (msg:"SOC LAB Telnet Connection Attempt"; flags:S; classtype:policy-violation; sid:1000008; rev:1;)
+```
+
+*Rule above is a documented reconstruction of the tested detection; compare against the currently saved pfSense custom rule before reusing it.*
+
+### Packet path and firewall verification
+
+- Captured Raspberry Pi traffic on the pfSense **WAN (vtnet0)** interface, including TCP SYN packets to the lab web server on port 80. This confirmed packets reached pfSense.
+- Added narrowly scoped WAN pass rules for the Raspberry Pi test source and lab server destinations on TCP/80 and TCP/23. Verified the test traffic and firewall state behavior.
+- Kept Suricata on the **LAN (vtnet1)** interface in alert-only IDS mode. Packet capture on WAN does **not** by itself prove Suricata saw the same packets on LAN; rule visibility depends on forwarding, interface selection, and state handling.
+- Verified a **Telnet connection attempt** alert (SID 1000008) in Suricata, classified as a potential corporate privacy violation.
+- Confirmed SYN scan alerts (SID 1000002) could be triggered by routine HTTPS traffic. A signature matching TCP SYN flags alone is not sufficient evidence of an actual port scan.
+
+### SYN rule tuning — next iteration
+
+The existing SYN rule has produced noisy alerts, including ordinary HTTPS connections. Tune the **actual loaded** SID 1000002 rule by narrowing the source/destination networks and requiring a meaningful burst of SYN packets per source. Validate against both an Nmap multiport scan and normal browsing traffic, then record the resulting alert counts. Do not mark this tuning complete until the revised rule is tested.
+
+**Key lesson:** A successful Nmap probe, a pfSense pass state, a packet capture, and a Suricata alert are four different pieces of evidence. Verify each independently rather than treating an open or closed port as proof that an IDS signature fired.
