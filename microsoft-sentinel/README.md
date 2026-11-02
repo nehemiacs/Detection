@@ -1,87 +1,72 @@
 # Microsoft Sentinel SOC Detection & Incident Response Lab
 
 ## Overview
-Built a cloud-connected security monitoring lab using Microsoft Sentinel and an existing on-premises Windows Server 2022 domain controller hosted on Proxmox. Connected the server to Azure using Azure Arc, deployed Azure Monitor Agent (AMA), and configured a Data Collection Rule (DCR) to ingest Windows Security events into a Log Analytics workspace.
 
-**Current result:** Confirmed end-to-end telemetry ingestion by querying AMA heartbeats and Windows Security events. A validation query returned **32 Windows Event ID 4624 (successful logon)** records from the domain controller within a 24-hour window (October 27, 2026). Detection engineering and incident simulation are upcoming phases.
+Built a hybrid SOC lab using Microsoft Sentinel to investigate Windows activity from an on-premises Proxmox environment. Connected a Windows Server 2022 domain controller to Azure through Azure Arc, installed Azure Monitor Agent (AMA), and used Data Collection Rules (DCRs) to send security telemetry to a Log Analytics workspace. Expanded the lab with Windows Event Forwarding (WEF) from a Windows 11 domain client and began developing a safe phishing investigation scenario using Papercut SMTP.
+
+**Validation:** Confirmed AMA heartbeat and Windows Security log ingestion from the domain controller. A previous KQL test returned 32 Event ID 4624 successful logons in a 24-hour window (October 27, 2026). Subsequent testing showed SecurityEvent records for both the domain controller and Windows 11 client. These results confirm log collection, not a completed attack detection or incident.
 
 ## Architecture
 
 ```text
-Proxmox VE (on-premises)
-  └── Windows Server 2022 — SRV-DC01.corp.lab
-        ├── Active Directory Domain Services
-        ├── Windows Security Event Log
-        ├── Azure Arc Connected Machine Agent
-        └── Azure Monitor Agent (AMA)
-                │
-                ▼
-Azure Monitor Data Collection Rule
-  dcr-windows-security (Common events)
-                │
-                ▼
-Log Analytics Workspace — law-cyber-lab
-                │
-                ▼
-Microsoft Sentinel
-  ├── KQL investigations
-  └── Analytics rules / incidents (planned)
+Proxmox (isolated lab network)
+  Windows 11 client — WIN11CLO1.corp.lab
+    Windows Security / PowerShell / Sysmon logs
+          |
+          | Windows Event Forwarding (WEF)
+          v
+  Windows Server 2022 DC — SRV-DC01.corp.lab
+    Active Directory / DNS
+    Windows Security + Forwarded Events
+    Azure Arc Connected Machine Agent + AMA
+          |
+          v
+  Azure Monitor Data Collection Rules
+          |
+          v
+  Log Analytics — law-cyber-lab
+          |
+          v
+  Microsoft Sentinel — KQL investigation and detection development
 ```
+
+**Important:** Forwarded Events reaching the domain controller does not by itself prove every forwarded event is ingested into Sentinel. Verify the correct DCR stream/table and the presence of the client events in KQL before making that claim.
 
 ## Lab Components
 
 | Component | Configuration |
 | --- | --- |
 | Hypervisor | Proxmox VE |
-| Monitored host | Windows Server 2022 domain controller, `SRV-DC01.corp.lab` |
-| Cloud management | Azure Arc |
-| Monitoring agent | Azure Monitor Agent (Windows) |
-| Azure resource group | `rg-cyber-lab` |
-| Azure region | East US |
+| Domain | `corp.lab` |
+| Domain controller | Windows Server 2022, `SRV-DC01.corp.lab` |
+| Client | Windows 11, `WIN11CLO1.corp.lab` |
+| Azure integration | Azure Arc + Azure Monitor Agent |
+| Resource group | `rg-cyber-lab` |
+| Region | East US |
 | Log Analytics workspace | `law-cyber-lab` |
-| Data Collection Rule | `dcr-windows-security` |
-| Windows event selection | Common |
+| DCR | `dcr-windows-security` (plus later collection configuration/testing) |
 | SIEM | Microsoft Sentinel |
+| Phishing test tools | Papercut SMTP; Thunderbird evaluated for message viewing |
 
-## Implementation
+## Implementation and Validation
 
-### 1. Azure workspace and cost controls
-- Created resource group `rg-cyber-lab` and Log Analytics workspace `law-cyber-lab` in East US.
-- Selected the pay-as-you-go workspace pricing tier and configured a **0.1 GB/day** ingestion cap for lab testing.
-- Activated the Microsoft Sentinel 30-day trial.
-- **Cost note:** Daily ingestion caps are not hard billing limits; monitor Azure costs and trial eligibility separately.
+### 1. Deployed the Azure monitoring environment
 
-### 2. Onboarded an on-premises domain controller with Azure Arc
-- Generated a Windows onboarding script from the Azure Arc portal.
-- Disabled unnecessary SQL Server onboarding and TPM-backed identity options.
-- Executed the generated script with administrator permissions on the Windows Server 2022 VM.
-- Authenticated to Azure and verified the connected machine agent with:
+- Created `rg-cyber-lab` and `law-cyber-lab` in East US.
+- Activated a Microsoft Sentinel trial and configured a 0.1 GB/day workspace ingestion cap for testing.
+- Onboarded `SRV-DC01` with the Azure Arc Connected Machine Agent.
+- Installed AMA, enabled the Windows Security Events via AMA connector, and associated a DCR with the server.
+- Verified Arc connectivity and the AMA heartbeat.
 
-```powershell
-& "$env:ProgramW6432\AzureConnectedMachineAgent\azcmagent.exe" show
-```
+**Cost note:** A daily ingestion cap is not a hard billing limit. Monitor trial status and Azure costs separately.
 
-**Observed:** `Agent Status: Connected`; Azure Arc agent services were running.
-
-### 3. Configured Windows Security event collection
-- Enabled the **Windows Security Events via AMA** Microsoft Sentinel data connector.
-- Created `dcr-windows-security` using the **Common** Windows Security event filter.
-- Associated the DCR with the Arc-enabled server `SRV-DC01`.
-- Installed Azure Monitor Agent and verified telemetry ingestion through Log Analytics.
-
-### 4. Validated log ingestion using KQL
-
-**AMA heartbeat validation**
+### 2. Validated Windows Security ingestion
 
 ```kql
 Heartbeat
 | where TimeGenerated > ago(24h)
 | summarize LastHeartbeat=max(TimeGenerated) by Computer
 ```
-
-**Observed:** A heartbeat from `SRV-DC01.corp.lab`, confirming monitoring data reached the workspace.
-
-**Windows Security event counts**
 
 ```kql
 SecurityEvent
@@ -90,24 +75,92 @@ SecurityEvent
 | sort by EventCount desc
 ```
 
-**Observed:** `SRV-DC01.corp.lab` — Event ID **4624** — **32 events** in the selected 24-hour window. Event ID 4624 represents a successful Windows logon; the count alone does not indicate malicious activity.
+**Observed:** A heartbeat from `SRV-DC01.corp.lab` and 32 Event ID 4624 records from that server in an October 27 test window. Later checks returned SecurityEvent records for both `SRV-DC01` and `WIN11CLO1`. Event counts demonstrate telemetry availability, not malicious activity.
 
-## Detection Development Roadmap
+### 3. Configured Windows Event Forwarding
 
-These investigations are **planned and not yet validated**:
+Created a source-initiated Windows Event Forwarding subscription, `SOC-Lab-Windows11-Events`, on `SRV-DC01`. Configured the Windows 11 client's Subscription Manager policy to forward selected activity to the collector.
 
-1. **Authentication anomaly detection (MITRE ATT&CK T1110):** Generate controlled failed logons using a dedicated lab account, verify Event ID 4625 ingestion, and create a threshold-based KQL analytics rule.
-2. **Failed-to-successful logon correlation:** Investigate account, source, and timing context around Events 4625 and 4624.
-3. **Active Directory account changes:** Monitor security events such as 4720 (user created), 4728 (member added to global security group), and 4740 (account locked out), subject to audit policy and DCR coverage.
-4. **Phishing-related endpoint investigation:** Onboard the lab Windows 11 client, collect appropriate endpoint telemetry, simulate benign phishing-associated behavior, and investigate suspicious PowerShell execution in Sentinel.
-5. **SOC incident workflow:** Create analytics rules, investigate resulting incidents, document triage findings, map activity to MITRE ATT&CK, and recommend response actions.
+Selected event sources for testing:
+- Windows Security **4688** — process creation
+- PowerShell Operational **4104** — script block logging
+- Sysmon Operational **1** — process creation
 
-## Evidence and Scope
+**Observed:** Forwarded Events populated on the server; Windows Security 4688 and PowerShell 4104 were visible during testing. Some initial channel access/subscription issues required troubleshooting.
 
-Evidence is documented using sanitized KQL queries, observed event counts, and configuration outcomes rather than screenshots. No passwords, authentication tokens, Azure subscription IDs, tenant IDs, or real-world sensitive logs are included.
+**Collection caveat:** `SecurityEvent` and `Event` are different Log Analytics tables. Confirm each event channel and source machine in the appropriate table before reporting complete end-to-end coverage.
 
-**Scope:** This is an isolated training lab. The successful logon events validate ingestion, not a completed threat detection or incident response investigation.
+### 4. KQL investigation examples
 
-## Next Milestone
+**Check which hosts are reporting:**
 
-Verify Event ID 4625 collection, conduct a controlled failed-logon test, and create the first Sentinel scheduled analytics rule with documented investigation results.
+```kql
+SecurityEvent
+| where TimeGenerated > ago(24h)
+| summarize Events=count() by Computer
+| order by Events desc
+```
+
+**Review failed sign-ins (when collected):**
+
+```kql
+SecurityEvent
+| where TimeGenerated > ago(24h)
+| where EventID == 4625
+| summarize Failures=count() by Computer, Account
+| order by Failures desc
+```
+
+**Review process creation (when collected):**
+
+```kql
+SecurityEvent
+| where TimeGenerated > ago(24h)
+| where EventID == 4688
+| project TimeGenerated, Computer, Account, Activity
+| order by TimeGenerated desc
+```
+
+## Phishing Simulation Method: Papercut SMTP
+
+**Status: setup and investigation workflow in progress; no completed phishing-to-lateral-movement incident is claimed here.**
+
+Papercut SMTP is a **local SMTP test server / message sink**, not a phishing platform or a real mail provider. It can receive test emails without delivering them to external recipients. This makes it useful for safely creating a phishing-style message and examining what happens after a lab user interacts with it.
+
+Planned/ongoing workflow:
+
+1. Run Papercut SMTP on an isolated lab machine and confirm its SMTP listener and message viewer are available.
+2. Send a **benign, simulated phishing email** to the local SMTP listener using a test script or mail client. Use a harmless subject, sender display name, and training-only link or attachment; do not send mail to real users.
+3. Inspect the message in Papercut's viewer. Thunderbird was evaluated as a mail client, but it is **not required** to receive or inspect mail in Papercut. Thunderbird requires a separately configured account/server workflow if used.
+4. On the Windows 11 lab endpoint, simulate a safe user action such as opening a training URL or running an explicitly harmless PowerShell test command.
+5. Examine Windows Security 4688, PowerShell 4104, and Sysmon 1 events where available, then query Sentinel for related endpoint activity and build a timeline.
+6. Document the initial-access scenario and any observed execution events. Map relevant behaviors to MITRE ATT&CK only when supported by actual telemetry.
+
+**Visibility limitation:** Papercut receiving a message does **not** automatically create a phishing detection in Microsoft Sentinel. Sentinel requires relevant mail, endpoint, or other logs to be collected. Likewise, viewing a message in Papercut is not proof that an endpoint opened it.
+
+## Microsoft Defender / ASR Testing
+
+Microsoft Defender Attack Surface Reduction (ASR) rules are being explored as a preventive control for common execution techniques. Before marking a rule as successfully deployed or blocked, verify its configured state (audit or block), affected endpoint, and corresponding Defender event. No validated ASR block outcome is asserted in this README yet.
+
+## Detection Engineering Roadmap
+
+The following work is **planned or requires further validation**:
+
+- Failed logon spikes and failed-to-successful authentication correlation (MITRE ATT&CK **T1110**, where applicable)
+- Active Directory account and group changes (4720, 4728, 4732, 4740)
+- Phishing-related endpoint activity and suspicious PowerShell execution
+- Microsoft Defender ASR audit/block event validation
+- Sentinel scheduled analytics rule testing, incident creation, triage, and documentation
+
+Do not describe a custom analytics rule as deployed or an incident as triggered until the rule configuration and resulting incident have been verified.
+
+## Evidence and Safety
+
+This repository uses sanitized KQL, configuration notes, and observed results rather than screenshots. Do not commit passwords, SMTP credentials, authentication tokens, Azure subscription/tenant IDs, or sensitive event contents. All email and endpoint simulations should remain inside the isolated training lab.
+
+## Next Steps
+
+1. Verify Windows 11 and forwarded process/PowerShell events end to end in Sentinel.
+2. Finish the Papercut SMTP benign email scenario and capture a defensible event timeline.
+3. Verify ASR rule state and Defender events.
+4. Test a Sentinel analytics rule and document an incident only after observing it.
